@@ -31,7 +31,7 @@ for (const [theme, phone] of [['auto', 'dark'], ['auto', 'light'], ['dark', 'lig
   await control.close();
   await popup.close();
   const loads = [];
-  for (let load = 1; load <= 3; load++) {
+  for (let load = 1; load <= 6; load++) {
     const page = await context.newPage();
     await page.goto(`${base}/add/new`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(4000);
