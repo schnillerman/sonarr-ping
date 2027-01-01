@@ -5,7 +5,7 @@ name: Search tap Sonarr
 on:
   push:
     branches:
-      - ci/search-tap-sonarr
+      - ci/search-title
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [release, patched]
+        variant: [patched]
         engine: [chromium, webkit]
     env:
       BASE_URL: http://localhost:8989
@@ -92,13 +92,10 @@ jobs:
           npm install --no-package-lock --no-audit --no-fund
           npx playwright install --with-deps ${{ matrix.engine }}
 
-      - name: Measure
+      - name: Check the section title
         env:
           ENGINE: ${{ matrix.engine }}
-          UI_DIR: ${{ github.workspace }}/ui/_output/UI
-          OUT_DIR: ${{ github.workspace }}/results
-          ATTEMPTS: '10'
-        run: node harness/.github/search-tap/run.mjs
+        run: node harness/.github/search-tap/title.mjs
 
       - name: Collect Sonarr log
         if: always()
