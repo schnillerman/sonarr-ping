@@ -1,0 +1,64 @@
+# Applies the image patch to the release and checks the declared color scheme with Dark Reader.
+name: Color scheme check
+on:
+  push:
+    branches:
+      - ci/color-scheme
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Sonarr/Sonarr
+          ref: refs/tags/v4.0.20.3014
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20.11.1'
+      - name: Patch and build
+        working-directory: upstream
+        run: |
+          git apply --3way "$GITHUB_WORKSPACE/harness/.github/blip/search-tap.patch"
+          npm install --global yarn@1.22.19
+          ./build.sh --frontend
+          test -f _output/UI/index.html
+      - name: Check with Dark Reader
+        working-directory: harness/.github/color-scheme
+        run: |
+          export API_KEY=$(openssl rand -hex 16)
+          mkdir -p "$RUNNER_TEMP/config"
+          docker run -d --name app -p 127.0.0.1:8989:8989 \
+            -e PUID="$(id -u)" -e PGID="$(id -g)" \
+            -e SONARR__AUTH__METHOD=External -e SONARR__AUTH__APIKEY="$API_KEY" \
+            -e SONARR__LOG__ANALYTICSENABLED=False \
+            -v "$RUNNER_TEMP/config:/config" \
+            -v "$GITHUB_WORKSPACE/upstream/_output/UI:/app/sonarr/bin/UI" \
+            lscr.io/linuxserver/sonarr:latest
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8989/ping > /dev/null 2>&1 && break
+            sleep 3
+          done
+          curl -fsS http://localhost:8989/ping
+          npm install --no-package-lock --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          url=$(curl -fsS https://api.github.com/repos/darkreader/darkreader/releases/latest | jq -r '[.assets[].browser_download_url | select(test("chrome-mv3.*zip$"))][0]')
+          curl -fsSL -o dr.zip "$url"
+          unzip -q dr.zip -d dr
+          mkdir -p control && echo '<!doctype html><body style="background:#fff;color:#000;height:600px"><p>control</p></body>' > control/index.html
+          python3 -m http.server 7879 -d control > /dev/null 2>&1 &
+          sleep 2
+          DR_DIR="$PWD/dr" xvfb-run -a node check.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: color-scheme
+          path: harness/.github/color-scheme/results
+          retention-days: 14
