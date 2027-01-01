@@ -63,18 +63,17 @@ index a763a3f05..c9fe07bbe 100644
      suggestionGroups.push({
        title: translate('AddNewSeries'),
 diff --git a/frontend/src/index.ejs b/frontend/src/index.ejs
-index c86078033..5f5c0532d 100644
+index c86078033..164360ac2 100644
 --- a/frontend/src/index.ejs
 +++ b/frontend/src/index.ejs
-@@ -85,6 +85,26 @@
-   </head>
- 
-   <body>
+@@ -82,6 +82,29 @@
+         }
+       }
+     </style>
 +    <!--
 +      Declares the color scheme before the application renders: browsers and dark mode
 +      extensions look at it early. ApplyTheme keeps it in step with the selected theme.
 +    -->
-+    <meta name="color-scheme" content="light dark" />
 +    <script>
 +      (function () {
 +        var scheme = null;
@@ -86,10 +85,14 @@ index c86078033..5f5c0532d 100644
 +            ? 'dark'
 +            : 'light';
 +        }
-+        document.querySelector('meta[name="color-scheme"]').content = scheme;
++        // added with its value already set, there is no undeclared state to observe
++        var meta = document.createElement('meta');
++        meta.name = 'color-scheme';
++        meta.content = scheme;
++        document.head.appendChild(meta);
 +        document.documentElement.style.colorScheme = scheme;
 +      })();
 +    </script>
-     <div id="portal-root"></div>
-     <div id="root" class="root"></div>
-   </body>
+   </head>
+ 
+   <body>
