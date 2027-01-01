@@ -37,10 +37,21 @@ index ce598f2dc..6a37d704c 100644
  }
  
 diff --git a/frontend/src/Components/Page/Header/SeriesSearchInput.js b/frontend/src/Components/Page/Header/SeriesSearchInput.js
-index a763a3f05..c9fe07bbe 100644
+index a763a3f05..7addfac67 100644
 --- a/frontend/src/Components/Page/Header/SeriesSearchInput.js
 +++ b/frontend/src/Components/Page/Header/SeriesSearchInput.js
-@@ -270,13 +270,14 @@ class SeriesSearchInput extends Component {
+@@ -68,6 +68,10 @@ class SeriesSearchInput extends Component {
+   }
+ 
+   renderSectionTitle(section) {
++    if (!section.loading && !section.suggestions.length) {
++      return null;
++    }
++
+     return (
+       <div className={styles.sectionTitle}>
+         {section.title}
+@@ -270,13 +274,14 @@ class SeriesSearchInput extends Component {
  
      const suggestionGroups = [];
  
@@ -51,9 +62,9 @@ index a763a3f05..c9fe07bbe 100644
 -        suggestions
 -      });
 -    }
-+    // Always keep this section so "Add New Series" stays at index 1.
-+    // react-autosuggest does not render a section without suggestions, but it
-+    // may still look up an index it stored before the suggestions changed.
++    // Always keep this section so "Add New Series" stays at index 1:
++    // react-autosuggest may look up an index it stored before the suggestions
++    // changed. renderSectionTitle hides the title while the section is empty.
 +    suggestionGroups.push({
 +      title: translate('ExistingSeries'),
 +      loading,
