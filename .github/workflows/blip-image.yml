@@ -132,7 +132,7 @@ jobs:
           curl -fsS http://localhost:8989/ping
           # The served page must reference the bundles that were just built.
           curl -fsS http://localhost:8989/ > served.html
-          bundles=$(grep -oE '[A-Za-z0-9_~.]+-[0-9a-f]+\.js' context/ui/index.html | sort -u)
+          bundles=$(grep -oE '[A-Za-z0-9_~.-]+-[0-9a-f]+\.js' context/ui/index.html | sort -u)
           test -n "$bundles"
           for bundle in $bundles; do
             grep -F "$bundle" served.html > /dev/null
