@@ -1,0 +1,157 @@
+# Builds the linuxserver Sonarr image with a patched web UI for the latest release.
+# See .github/blip/README.md.
+name: Blip image
+
+on:
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Rebuild even if the tag is already published'
+        type: boolean
+        default: false
+  push:
+    branches:
+      - ci/blip-image
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: blip-image
+
+env:
+  IMAGE: ghcr.io/schnillerman/sonarr-ping
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out patch and Dockerfile
+        uses: actions/checkout@v7
+        with:
+          path: harness
+          persist-credentials: false
+
+      - name: Find the latest linuxserver release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/linuxserver/docker-sonarr/releases/latest --jq .tag_name)
+          if ! [[ "$tag" =~ ^[0-9]+(\.[0-9]+){3}-ls[0-9]+$ ]]; then
+            echo "::error::unexpected linuxserver tag: $tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "upstream=v${tag%-ls*}" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether the image already exists
+        id: check
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          FORCE: ${{ github.event_name == 'push' || inputs.force == true }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          build=true
+          if [ "$FORCE" != true ] && docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            build=false
+            echo "$IMAGE:$TAG is already published, nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          docker logout ghcr.io
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Check out upstream release
+        if: steps.check.outputs.build == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: Sonarr/Sonarr
+          ref: refs/tags/${{ steps.release.outputs.upstream }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Apply the patch
+        if: steps.check.outputs.build == 'true'
+        working-directory: upstream
+        env:
+          UPSTREAM: ${{ steps.release.outputs.upstream }}
+        run: |
+          if ! git apply --3way "$GITHUB_WORKSPACE/harness/.github/blip/search-tap.patch"; then
+            echo "::error::search-tap.patch does not apply to $UPSTREAM; nothing is published"
+            exit 1
+          fi
+          if git diff HEAD --quiet; then
+            echo "::error::search-tap.patch changes nothing in $UPSTREAM (fixed upstream?); nothing is published"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.check.outputs.build == 'true'
+        with:
+          node-version: '20.11.1'
+
+      - name: Build the frontend like the release
+        if: steps.check.outputs.build == 'true'
+        working-directory: upstream
+        run: |
+          npm install --global yarn@1.22.19
+          ./build.sh --frontend
+          test -f _output/UI/index.html
+
+      - name: Build the image
+        if: steps.check.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          mkdir context
+          cp harness/.github/blip/Dockerfile context/
+          cp -r upstream/_output/UI context/ui
+          docker build --pull --platform linux/amd64 --build-arg TAG="$TAG" -t "$IMAGE:$TAG" context
+
+      - name: Smoke test
+        if: steps.check.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/config"
+          docker run -d --name smoke -p 127.0.0.1:8989:8989 \
+            -e PUID="$(id -u)" -e PGID="$(id -g)" \
+            -e SONARR__AUTH__METHOD=External \
+            -e SONARR__LOG__ANALYTICSENABLED=False \
+            -v "$RUNNER_TEMP/config:/config" \
+            "$IMAGE:$TAG"
+          trap 'docker logs --tail 100 smoke' EXIT
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8989/ping > /dev/null 2>&1 && break
+            sleep 3
+          done
+          curl -fsS http://localhost:8989/ping
+          # The served page must reference the bundles that were just built.
+          curl -fsS http://localhost:8989/ > served.html
+          bundles=$(grep -oE '[A-Za-z0-9_~.]+-[0-9a-f]+\.js' context/ui/index.html | sort -u)
+          test -n "$bundles"
+          for bundle in $bundles; do
+            grep -F "$bundle" served.html > /dev/null
+            curl -fsS -o /dev/null "http://localhost:8989/$bundle"
+          done
+          # The UI folder in the image must hold exactly the built files.
+          list='find . -type f -exec sha256sum {} + | LC_ALL=C sort -k2'
+          (cd context/ui && sh -c "$list") > built.sha256
+          docker exec smoke sh -c "cd /app/sonarr/bin/UI && $list" > image.sha256
+          diff built.sha256 image.sha256
+
+      - name: Publish
+        if: steps.check.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG"
+          docker tag "$IMAGE:$TAG" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+          echo "Published $IMAGE:$TAG and $IMAGE:latest" >> "$GITHUB_STEP_SUMMARY"

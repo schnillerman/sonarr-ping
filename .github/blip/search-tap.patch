@@ -1,0 +1,26 @@
+diff --git a/frontend/src/Components/Page/Header/SeriesSearchInput.js b/frontend/src/Components/Page/Header/SeriesSearchInput.js
+index a763a3f0589b57638beef4d0a02259e1a6086a8a..c9fe07bbe349c9bd657bf5c072844e5c65fead7d 100644
+--- a/frontend/src/Components/Page/Header/SeriesSearchInput.js
++++ b/frontend/src/Components/Page/Header/SeriesSearchInput.js
+@@ -270,13 +270,14 @@ class SeriesSearchInput extends Component {
+ 
+     const suggestionGroups = [];
+ 
+-    if (suggestions.length || loading) {
+-      suggestionGroups.push({
+-        title: translate('ExistingSeries'),
+-        loading,
+-        suggestions
+-      });
+-    }
++    // Always keep this section so "Add New Series" stays at index 1.
++    // react-autosuggest does not render a section without suggestions, but it
++    // may still look up an index it stored before the suggestions changed.
++    suggestionGroups.push({
++      title: translate('ExistingSeries'),
++      loading,
++      suggestions
++    });
+ 
+     suggestionGroups.push({
+       title: translate('AddNewSeries'),
