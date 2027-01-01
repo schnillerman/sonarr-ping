@@ -24,3 +24,15 @@ index a763a3f0589b57638beef4d0a02259e1a6086a8a..c9fe07bbe349c9bd657bf5c072844e5c
  
      suggestionGroups.push({
        title: translate('AddNewSeries'),
+diff --git a/frontend/src/AddSeries/AddNewSeries/AddNewSeries.css b/frontend/src/AddSeries/AddNewSeries/AddNewSeries.css
+index d41571320..952440904 100644
+--- a/frontend/src/AddSeries/AddNewSeries/AddNewSeries.css
++++ b/frontend/src/AddSeries/AddNewSeries/AddNewSeries.css
+@@ -4,6 +4,7 @@
+ }
+ 
+ .searchIconContainer {
++  flex: 0 0 58px;
+   width: 58px;
+   height: 46px;
+   border: 1px solid var(--inputBorderColor);
